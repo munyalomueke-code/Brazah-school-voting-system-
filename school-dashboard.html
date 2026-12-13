@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BRAZAH School Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f3f5f9;color:#17233c}
+header{background:#101d3b;color:white;padding:20px}
+header h2{color:#e8bd55;margin:0}
+main{max-width:1100px;margin:auto;padding:18px}
+.card{background:white;padding:18px;border-radius:12px;margin:14px 0;box-shadow:0 2px 9px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat{font-size:27px;font-weight:bold;color:#b48729}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.item{background:#fff;border:1px solid #e1e4ea;padding:18px;border-radius:10px}
+button{background:#bd9235;color:#101d3b;border:0;padding:11px 16px;border-radius:7px;font-weight:bold}
+#dashboard{display:none}
+</style>
+</head>
+<body>
+
+<header>
+<h2>👑 BRAZAH SCHOOL VOTING</h2>
+<p>School Administration Dashboard</p>
+</header>
+
+<main>
+<div class="card" id="loading">Checking school account...</div>
+
+<section id="dashboard">
+<div class="card">
+<h2 id="schoolName">School Dashboard</h2>
+<p id="schoolLocation"></p>
+<p id="adminEmail"></p>
+<button id="logoutBtn">Logout</button>
+</div>
+
+<div class="grid">
+<div class="card">
+<small>School Status</small>
+<div class="stat" id="schoolStatus">-</div>
+</div>
+<div class="card">
+<small>Teachers</small>
+<div class="stat">0</div>
+</div>
+<div class="card">
+<small>Learners</small>
+<div class="stat">0</div>
+</div>
+<div class="card">
+<small>Elections</small>
+<div class="stat">0</div>
+</div>
+</div>
+
+<div class="card">
+<h3>School Management</h3>
+<div class="menu">
+<div class="item">👨‍🏫<h4>Teacher Management</h4><small>Manage school teachers</small></div>
+<div class="item">🎓<h4>Learner Management</h4><small>Manage learner records</small></div>
+<div class="item">🗳️<h4>Election Management</h4><small>Prepare school elections</small></div>
+<div class="item">📋<h4>Election Positions</h4><small>Manage election positions</small></div>
+<div class="item">📱<h4>Voting Station</h4><small>Supervised learner voting</small></div>
+<div class="item">📊<h4>Election Results</h4><small>View published results</small></div>
+</div>
+</div>
+
+<div class="card">
+<h3>Important Information</h3>
+<p>Only approved schools can use BRAZAH School Voting System.</p>
+<p>Every learner should have one vote per election position. Learner choices must remain private.</p>
+</div>
+</section>
+
+<p id="error"></p>
+</main>
+
+<script type="module">
+import {auth,db} from "./firebase-config.js";
+
+import {
+onAuthStateChanged,
+signOut
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+import {
+doc,getDoc
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+const loading=document.getElementById("loading");
+const dashboard=document.getElementById("dashboard");
+const error=document.getElementById("error");
+
+onAuthStateChanged(auth,async(user)=>{
+ if(!user){
+  window.location.href="school-admin.html";
+  return;
+ }
+
+ try{
+  const userSnap=await getDoc(doc(db,"users",user.uid));
+
+  if(!userSnap.exists()){
+   throw new Error("School admin profile not found.");
+  }
+
+  const profile=userSnap.data();
+
+  if(profile.role!=="schoolAdmin" ||
+     profile.active!==true ||
+     !profile.schoolId){
+   throw new Error("This account is not an active school admin.");
+  }
+
+  const schoolSnap=await getDoc(doc(db,"schools",profile.schoolId));
+
+  if(!schoolSnap.exists() ||
+     schoolSnap.data().status!=="approved"){
+   throw new Error("School is not approved.");
+  }
+
+  const school=schoolSnap.data();
+
+  document.getElementById("schoolName").textContent=
+    school.schoolName||"School Dashboard";
+
+  document.getElementById("schoolLocation").textContent=
+    (school.county||"")+
+    (school.subCounty?" • "+school.subCounty:"");
+
+  document.getElementById("adminEmail").textContent=
+    "Administrator: "+user.email;
+
+  document.getElementById("schoolStatus").textContent=
+    school.status||"Approved";
+
+  loading.style.display="none";
+  dashboard.style.display="block";
+
+ }catch(err){
+  loading.textContent=err.message;
+  error.textContent="Please contact the Super Admin if this continues.";
+  await signOut(auth);
+ }
+});
+
+document.getElementById("logoutBtn").onclick=async()=>{
+ await signOut(auth);
+ window.location.href="school-admin.html";
+};
+</script>
+</body>
+</html>
