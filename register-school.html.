@@ -1,0 +1,312 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Register School | BRAZAH Voting</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#07182f;
+  color:white;
+}
+header{
+  text-align:center;
+  padding:22px;
+  background:#061225;
+  border-bottom:2px solid #d6aa38;
+}
+.logo{font-size:27px;font-weight:bold;color:#edc45a}
+header p{font-size:13px;color:#ddd}
+.container{
+  max-width:600px;
+  margin:30px auto;
+  padding:20px;
+}
+.card{
+  background:#102744;
+  padding:25px;
+  border-radius:12px;
+  border:1px solid #294361;
+}
+h2{text-align:center;color:#edc45a}
+label{
+  display:block;
+  margin-top:15px;
+  margin-bottom:7px;
+  font-weight:bold;
+}
+input,select{
+  width:100%;
+  padding:13px;
+  border:1px solid #526781;
+  border-radius:7px;
+  background:#f5f7fa;
+  font-size:15px;
+}
+button{
+  width:100%;
+  padding:15px;
+  margin-top:22px;
+  background:#e0b343;
+  border:0;
+  border-radius:7px;
+  color:#07182f;
+  font-size:16px;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:disabled{opacity:.6;cursor:not-allowed}
+.message{
+  margin-top:15px;
+  padding:12px;
+  border-radius:7px;
+  display:none;
+  line-height:1.5;
+}
+.success{background:#d7f5df;color:#14532d}
+.error{background:#ffe0e0;color:#8b1717}
+.note{
+  color:#d4dbe5;
+  font-size:13px;
+  line-height:1.5;
+  margin-top:15px;
+}
+a{color:#edc45a}
+footer{text-align:center;padding:25px;color:#bbb}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">♛ BRAZAH</div>
+  <p>SCHOOL VOTING SYSTEM</p>
+  <p>Be Bold. Be You.</p>
+</header>
+
+<div class="container">
+<div class="card">
+
+<h2>REGISTER YOUR SCHOOL</h2>
+<p style="text-align:center;color:#ddd">
+Submit your school registration request.
+</p>
+
+<form id="registrationForm">
+
+<label>School Name</label>
+<input id="schoolName" required
+placeholder="Enter full school name">
+
+<label>School Type</label>
+<select id="schoolType" required>
+<option value="">Select school type</option>
+<option>Primary School</option>
+<option>Junior School</option>
+<option>Secondary School</option>
+<option>Combined School</option>
+<option>Other</option>
+</select>
+
+<label>County</label>
+<input id="county" required
+placeholder="Enter county">
+
+<label>Sub-County</label>
+<input id="subCounty" required
+placeholder="Enter sub-county">
+
+<label>School Admin Full Name</label>
+<input id="adminName" required
+placeholder="Enter your full name">
+
+<label>Email Address</label>
+<input id="email" type="email" required
+placeholder="Enter email address">
+
+<label>Phone Number</label>
+<input id="phone" type="tel" required
+placeholder="Enter phone number">
+
+<label>Create Password</label>
+<input id="password" type="password"
+minlength="8" required
+placeholder="At least 8 characters">
+
+<label>Confirm Password</label>
+<input id="confirmPassword" type="password"
+minlength="8" required
+placeholder="Confirm your password">
+
+<p class="note">
+By submitting, your school will be placed under
+pending approval. You will receive access after
+Super Admin approval.
+</p>
+
+<button id="submitBtn" type="submit">
+SUBMIT REGISTRATION
+</button>
+
+</form>
+
+<div id="message" class="message"></div>
+
+<p style="text-align:center;margin-top:20px">
+Already registered?
+<a href="school-admin.html">School Admin Login</a>
+</p>
+
+</div>
+</div>
+
+<footer>
+<strong>BRAZAH SCHOOL VOTING SYSTEM</strong>
+<p>Powered by BRAZAH BRANDING</p>
+</footer>
+
+<script type="module">
+
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+import {
+  doc,
+  setDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+import { auth, db } from "./firebase-config.js";
+
+const form = document.getElementById("registrationForm");
+const message = document.getElementById("message");
+const submitBtn = document.getElementById("submitBtn");
+
+function showMessage(text,type){
+  message.style.display="block";
+  message.className="message "+type;
+  message.textContent=text;
+}
+
+form.addEventListener("submit",async(e)=>{
+
+  e.preventDefault();
+
+  const schoolName =
+    document.getElementById("schoolName").value.trim();
+
+  const schoolType =
+    document.getElementById("schoolType").value;
+
+  const county =
+    document.getElementById("county").value.trim();
+
+  const subCounty =
+    document.getElementById("subCounty").value.trim();
+
+  const adminName =
+    document.getElementById("adminName").value.trim();
+
+  const email =
+    document.getElementById("email").value.trim().toLowerCase();
+
+  const phone =
+    document.getElementById("phone").value.trim();
+
+  const password =
+    document.getElementById("password").value;
+
+  const confirmPassword =
+    document.getElementById("confirmPassword").value;
+
+  if(password.length < 8){
+    showMessage("Password must have at least 8 characters.","error");
+    return;
+  }
+
+  if(password !== confirmPassword){
+    showMessage("Passwords do not match.","error");
+    return;
+  }
+
+  submitBtn.disabled=true;
+  submitBtn.textContent="SUBMITTING...";
+
+  try{
+
+    // Create the School Admin account
+    const credential =
+      await createUserWithEmailAndPassword(
+        auth,email,password
+      );
+
+    const user = credential.user;
+
+    // Create a pending school registration request
+    await setDoc(
+      doc(db,"schoolRequests",user.uid),
+      {
+        schoolName,
+        schoolType,
+        county,
+        subCounty,
+        adminName,
+        email,
+        phone,
+        adminUid:user.uid,
+        status:"pending",
+        createdAt:serverTimestamp()
+      }
+    );
+
+    // Send email verification
+    await sendEmailVerification(user);
+
+    await signOut(auth);
+
+    form.reset();
+
+    showMessage(
+      "Registration submitted successfully! " +
+      "Check your email for verification. " +
+      "Your school is now awaiting Super Admin approval.",
+      "success"
+    );
+
+  }catch(error){
+
+    console.error(error);
+
+    let errorText="Registration failed: "+error.message;
+
+    if(error.code==="auth/email-already-in-use"){
+      errorText="This email already has an account. Please use another email or contact Super Admin.";
+    }
+
+    if(error.code==="permission-denied"){
+      errorText="Firestore permission denied. The schoolRequests security rules must be configured.";
+    }
+
+    showMessage(errorText,"error");
+
+  }finally{
+
+    submitBtn.disabled=false;
+    submitBtn.textContent="SUBMIT REGISTRATION";
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
