@@ -1,0 +1,105 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BRAZAH School Admin Login</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;font-family:Arial;color:#17233c}
+header{background:#101d3b;color:white;padding:25px;text-align:center}
+header h2{color:#e8bd55;margin:0}
+main{max-width:480px;margin:35px auto;padding:15px}
+.card{background:white;padding:25px;border-radius:13px;box-shadow:0 3px 12px #0001}
+input{width:100%;padding:13px;margin:9px 0;border:1px solid #ccc;border-radius:7px}
+button{width:100%;padding:13px;background:#bd9235;border:0;border-radius:7px;font-weight:bold;margin-top:12px}
+#message{line-height:1.5}
+a{color:#a4771d}
+</style>
+</head>
+<body>
+<header>
+<h2>👑 BRAZAH SCHOOL VOTING</h2>
+<p>School Admin Portal</p>
+</header>
+
+<main>
+<div class="card">
+<h3>School Admin Login</h3>
+<p>Login using your approved school administrator account.</p>
+
+<input id="email" type="email" placeholder="Email Address">
+<input id="password" type="password" placeholder="Password">
+
+<button id="loginBtn">LOGIN</button>
+<p id="message"></p>
+<p><a href="index.html">Back to Homepage</a></p>
+</div>
+</main>
+
+<script type="module">
+import {auth,db} from "./firebase-config.js";
+
+import {
+signInWithEmailAndPassword,
+signOut
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+import {
+doc,getDoc
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+const message=document.getElementById("message");
+
+document.getElementById("loginBtn").onclick=async()=>{
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+
+ if(!email||!password){
+  message.textContent="Enter your email and password.";
+  return;
+ }
+
+ message.textContent="Checking account...";
+
+ try{
+  const result=await signInWithEmailAndPassword(auth,email,password);
+  const user=result.user;
+
+  const profileRef=doc(db,"users",user.uid);
+  const profileSnap=await getDoc(profileRef);
+
+  if(!profileSnap.exists()){
+   await signOut(auth);
+   message.textContent="Account profile not found. Contact Super Admin.";
+   return;
+  }
+
+  const profile=profileSnap.data();
+
+  if(profile.role!=="schoolAdmin" ||
+     profile.active!==true ||
+     !profile.schoolId){
+   await signOut(auth);
+   message.textContent="Your school account is not yet approved or activated.";
+   return;
+  }
+
+  const schoolSnap=await getDoc(doc(db,"schools",profile.schoolId));
+
+  if(!schoolSnap.exists() || schoolSnap.data().status!=="approved"){
+   await signOut(auth);
+   message.textContent="Your school has not been approved.";
+   return;
+  }
+
+  window.location.href="school-dashboard.html";
+
+ }catch(error){
+  message.textContent="Login failed: "+error.message;
+ }
+};
+</script>
+</body>
+</html>
