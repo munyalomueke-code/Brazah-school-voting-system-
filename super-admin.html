@@ -40,7 +40,7 @@ button{
  background:#bd9235;
  color:#101d3b;
  border:0;
- padding:11px 17px;
+ padding:12px 17px;
  border-radius:7px;
  font-weight:bold;
  cursor:pointer;
@@ -62,7 +62,10 @@ button{
  overflow-wrap:anywhere;
 }
 #dashboard{display:none}
-#message{line-height:1.5;overflow-wrap:anywhere}
+#message,#diagnostics{
+ line-height:1.6;
+ overflow-wrap:anywhere;
+}
 small{color:#687386}
 </style>
 </head>
@@ -96,6 +99,7 @@ placeholder="Password">
 <div class="card">
 <h2>Welcome, Super Admin</h2>
 <p id="adminEmail"></p>
+<p id="diagnostics"></p>
 <button id="refreshBtn">Refresh Applications</button>
 <button id="logoutBtn">Logout</button>
 </div>
@@ -108,17 +112,14 @@ placeholder="Password">
 <small>Total Applications</small>
 <div class="stat" id="total">0</div>
 </div>
-
 <div>
 <small>Pending</small>
 <div class="stat" id="pending">0</div>
 </div>
-
 <div>
 <small>Approved</small>
 <div class="stat" id="approved">0</div>
 </div>
-
 <div>
 <small>Rejected</small>
 <div class="stat" id="rejected">0</div>
@@ -132,7 +133,6 @@ placeholder="Password">
 </div>
 
 </section>
-
 </main>
 
 <script type="module">
@@ -152,11 +152,15 @@ import {
  getDocs
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
+import {getApp}
+from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+
 const loginBox=document.getElementById("login");
 const dashboard=document.getElementById("dashboard");
 const message=document.getElementById("message");
+const diagnostics=document.getElementById("diagnostics");
 
-let currentUser=null;
+let checking=false;
 
 document.getElementById("loginBtn").onclick=async()=>{
 
@@ -164,11 +168,11 @@ document.getElementById("loginBtn").onclick=async()=>{
  const password=document.getElementById("password").value;
 
  if(!email || !password){
-  message.textContent="Enter email and password.";
+  message.textContent="Please enter email and password.";
   return;
  }
 
- message.textContent="Checking account...";
+ message.textContent="Signing in...";
 
  try{
   await signInWithEmailAndPassword(auth,email,password);
@@ -179,37 +183,53 @@ document.getElementById("loginBtn").onclick=async()=>{
 
 onAuthStateChanged(auth,async(user)=>{
 
+ if(checking)return;
+
  if(!user){
-  currentUser=null;
   loginBox.style.display="block";
   dashboard.style.display="none";
   return;
  }
 
+ checking=true;
+ message.textContent="Checking Super Admin profile...";
+
  try{
 
-  currentUser=user;
+  const projectId=getApp().options.projectId;
 
-  // IMPORTANT: Collection name is Users with capital U
+  diagnostics.textContent=
+   "Firebase Project: "+projectId+
+   " | Account UID: "+user.uid+
+   " | Profile Collection: Users";
+
+  // Read the profile using the authenticated user's actual UID.
   const profileRef=doc(db,"Users",user.uid);
   const profileSnap=await getDoc(profileRef);
 
   if(!profileSnap.exists()){
-   await signOut(auth);
+
    message.textContent=
-   "Super Admin profile not found in Users collection. Check Document ID against your Firebase UID.";
+    "PROFILE NOT FOUND. The signed-in UID has no matching document in Users. Check the project ID and document ID.";
+
+   loginBox.style.display="block";
+   dashboard.style.display="none";
+   checking=false;
    return;
   }
 
   const profile=profileSnap.data();
 
-  if(
-   profile.role!=="superAdmin" ||
-   profile.active!==true
-  ){
-   await signOut(auth);
+  if(profile.role!=="superAdmin" || profile.active!==true){
+
    message.textContent=
-   "This account is not authorised. Check role=superAdmin and active=true in Users.";
+    "Profile found, but role or active status is incorrect. Required: role=superAdmin and active=true.";
+
+   loginBox.style.display="block";
+   dashboard.style.display="none";
+
+   await signOut(auth);
+   checking=false;
    return;
   }
 
@@ -219,14 +239,20 @@ onAuthStateChanged(auth,async(user)=>{
   document.getElementById("adminEmail").textContent=
    "Logged in as: "+(user.email||"Super Admin");
 
+  message.textContent="";
+
   await loadRequests();
 
  }catch(error){
 
-  message.textContent=
-  "Dashboard error: "+error.message;
+  loginBox.style.display="block";
+  dashboard.style.display="none";
 
-  await signOut(auth);
+  message.textContent=
+   "FIREBASE ERROR: "+error.code+" - "+error.message;
+
+ }finally{
+  checking=false;
  }
 });
 
@@ -245,8 +271,7 @@ async function loadRequests(){
   let approved=0;
   let rejected=0;
 
-  document.getElementById("total").textContent=
-   snapshot.size;
+  document.getElementById("total").textContent=snapshot.size;
 
   area.innerHTML="";
 
@@ -275,8 +300,7 @@ async function loadRequests(){
     " | Sub-county: "+(s.subCounty||"-");
 
    const admin=document.createElement("p");
-   admin.textContent=
-    "Administrator: "+(s.adminName||"-");
+   admin.textContent="Admin: "+(s.adminName||"-");
 
    const email=document.createElement("p");
    email.textContent="Email: "+(s.email||"-");
@@ -287,17 +311,8 @@ async function loadRequests(){
    const status=document.createElement("p");
    status.textContent="Status: "+(s.status||"unknown");
 
-   card.append(
-    heading,
-    details,
-    admin,
-    email,
-    phone,
-    status
-   );
-
+   card.append(heading,details,admin,email,phone,status);
    area.appendChild(card);
-
   });
 
   document.getElementById("pending").textContent=pending;
@@ -307,7 +322,7 @@ async function loadRequests(){
  }catch(error){
 
   area.textContent=
-   "Unable to load applications: "+error.message;
+   "APPLICATIONS ERROR: "+error.code+" - "+error.message;
  }
 }
 
@@ -315,9 +330,9 @@ document.getElementById("refreshBtn").onclick=loadRequests;
 
 document.getElementById("logoutBtn").onclick=async()=>{
  await signOut(auth);
+ window.location.reload();
 };
 
 </script>
-
 </body>
 </html>
